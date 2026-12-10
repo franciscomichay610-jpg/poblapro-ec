@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<title>PoblaPro EC – Proyección poblacional</title>
+<meta name="claude:search" content="Aplicación web de proyección poblacional y caudales de diseño para sistemas de agua potable en Ecuador. Se elige una parroquia de la base del INEC o se ingresan censos, se calculan tasas aritmética, geométrica y exponencial, población futura por edad y sexo, caudales según la norma rural o urbana, y se descarga un Excel con fórmulas.">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#1F3864">
+<link rel="icon" type="image/png" href="iconos/icono-192.png">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PoblaPro EC">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.12.3/build/stlite.css">
+<style>
+/*
+VOICE: herramienta de ingeniería, sobria
+IDEA: la misma app Streamlit de escritorio, ejecutada en el navegador
+PICTURE: pantalla de carga con gota y barra de progreso real
+COLOUR and TYPE: azul agua #2E75B6 sobre blanco, tinta #1F3864; Segoe/sistema
+LAYOUT: la app ocupa toda la pantalla; la carga va centrada
+*/
+:root{color-scheme:light}
+html,body{margin:0;height:100%;background:#fff;color:#1F2937;font:16px/1.5 "Source Sans Pro","Segoe UI",system-ui,sans-serif}
+#carga{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#EEF4FA;z-index:2147483000;padding:24px;text-align:center}
+#carga svg{width:84px;height:84px;animation:fl 1.6s ease-in-out infinite}
+@keyframes fl{50%{transform:translateY(-8px)}}
+@media(prefers-reduced-motion:reduce){#carga svg{animation:none}}
+#carga h1{margin:4px 0 0;font-size:32px;line-height:1.05;color:#1F3864}
+#carga p{margin:0;max-width:34em;color:#3b4a63}
+#barra{width:min(320px,80vw);height:8px;border-radius:4px;background:#d5e3f2;overflow:hidden}
+#barra i{display:block;height:100%;width:5%;background:#2E75B6;transition:width .4s}
+#nota{font-size:13px;opacity:.75}
+#aviso{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1F3864;color:#fff;padding:10px 16px;border-radius:8px;font-size:15px;display:none;z-index:2147483001;max-width:90vw}
+</style>
+</head>
+<body>
+<div id="carga">
+  <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8C38 28 22 44 22 62a28 28 0 0 0 56 0C78 44 62 28 50 8z" fill="#5DADEC"/><ellipse cx="38" cy="62" rx="6" ry="10" fill="#fff" opacity=".6"/></svg>
+  <h1>PoblaPro EC</h1>
+  <p id="estado">Preparando la aplicación…</p>
+  <div id="barra"><i></i></div>
+  <p id="nota">La primera vez tarda 1 a 2 minutos: el navegador descarga Python y las bases del INEC. Luego todo se calcula en tu propio equipo.</p>
+</div>
+<div id="root"></div>
+<div id="aviso" role="status"></div>
+<script type="module">
+{
+  const estado = document.getElementById("estado");
+  const barra = document.querySelector("#barra i");
+  const aviso = document.getElementById("aviso");
+  const avisar = (t, ms = 4000) => { aviso.textContent = t; aviso.style.display = "block"; clearTimeout(avisar.t); avisar.t = setTimeout(() => aviso.style.display = "none", ms); };
+  const avance = (p, t) => { barra.style.width = p + "%"; if (t) estado.textContent = t; };
+
+  // ---- Descargas: dentro de claude.ai se entregan con la capacidad "downloads"
+  const blobs = new Map();
+  const crear = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = (o) => { const u = crear(o); if (o instanceof Blob) blobs.set(u, o); return u; };
+  let dl = null;
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("downloads").then(n => { dl = n; }).catch(() => {});
+  }
+  async function guardar(a) {
+    const nombre = a.getAttribute("download") || "archivo.xlsx";
+    let blob = blobs.get(a.href);
+    if (!blob) blob = await (await fetch(a.href)).blob();
+    try {
+      await dl.save({ filename: nombre, data: blob });
+      avisar("Archivo guardado: " + nombre);
+    } catch (e) {
+      if (e && e.code === "declined") return;
+      avisar("No se pudo descargar aquí (" + (e && e.code || "error") + "). Abre la app en un navegador de computadora.", 7000);
+    }
+  }
+  const clickOrig = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (dl && this.hasAttribute("download")) { guardar(this); return; }
+    return clickOrig.call(this);
+  };
+  document.addEventListener("click", (ev) => {
+    const a = ev.target.closest && ev.target.closest("a[download]");
+    if (a && dl) { ev.preventDefault(); ev.stopPropagation(); guardar(a); }
+  }, true);
+
+  // ---- Instalable como app (GitHub Pages u otro sitio propio; dentro de claude.ai no aplica)
+  if ("serviceWorker" in navigator && window.top === window) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
+  // ---- Archivos de la app
+  avance(10, "Leyendo la lista de archivos…");
+  const lista = await (await fetch("manifest.json")).json();
+  const files = {};
+  // Cada entrada es "ruta" o {"path": ruta dentro de la app, "url": dónde se sirve}
+  for (const e of lista) {
+    if (typeof e === "string") files[e] = { url: e };
+    else files[e.path] = { url: e.url };
+  }
+  avance(25, "Descargando Python y librerías (pandas, plotly, openpyxl)…");
+
+  const { mount } = await import("https://cdn.jsdelivr.net/npm/@stlite/browser@1.12.3/build/stlite.js");
+  let p = 25;
+  const tic = setInterval(() => { if (p < 92) avance(p += 2); }, 1500);
+  const ver = new MutationObserver(() => {
+    if (document.querySelector('[data-testid="stSidebar"], [data-testid="stAppViewContainer"] h1')) {
+      clearInterval(tic); avance(100, "Listo");
+      document.getElementById("carga").remove(); ver.disconnect();
+    }
+  });
+  ver.observe(document.getElementById("root"), { childList: true, subtree: true });
+
+  mount({
+    requirements: ["plotly", "openpyxl", "Pillow"],
+    entrypoint: "app.py",
+    files,
+    streamlitConfig: {
+      "theme.primaryColor": "#2E75B6",
+      "theme.backgroundColor": "#FFFFFF",
+      "theme.secondaryBackgroundColor": "#EEF4FA",
+      "theme.textColor": "#1F2937",
+      "theme.font": "sans serif",
+      "server.maxUploadSize": 5,
+      "client.toolbarMode": "viewer",
+      "client.showErrorDetails": false,
+    },
+  }, document.getElementById("root"));
+}
+</script>
+</body>
+</html>
