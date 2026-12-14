@@ -53,7 +53,14 @@ Queda un ícono de PoblaPro EC y se abre a pantalla completa, como cualquier app
 
 1. En la carpeta del proyecto ejecuta `empaquetado\armar_web.ps1` (copia el código nuevo a `web/`).
 2. En GitHub, vuelve a subir los archivos cambiados (Add file → Upload files) y pulsa **Commit changes**.
-3. Si cambias `sw.js`, sube el número de `CACHE` (por ejemplo `poblapro-v2`).
+3. Si cambias `sw.js`, sube el número de `APP` (por ejemplo `poblapro-app-v3`). No hace falta
+   tocar `LIBS`: Python y las librerías que ya guardaron los usuarios siguen sirviendo.
+
+## Qué guarda la app en cada dispositivo
+
+Después de la primera visita, la app guarda en el propio celular o PC sus archivos, Python y
+las librerías (pandas, plotly, openpyxl…). Las siguientes veces no se descarga nada de eso;
+solo falta que Python arranque (unos 10–20 segundos).
 
 ## Probarla en tu PC sin publicar
 
