@@ -1,0 +1,19 @@
+[theme]
+primaryColor = "#2E75B6"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF4FA"
+textColor = "#1F2937"
+font = "sans serif"
+
+[server]
+# Archivos subidos: solo xlsx/csv pequeños; se procesan en memoria y no se guardan
+maxUploadSize = 5
+enableXsrfProtection = true
+
+[client]
+# No mostrar detalles técnicos de errores a los visitantes
+showErrorDetails = false
+toolbarMode = "viewer"
+
+[browser]
+gatherUsageStats = false
